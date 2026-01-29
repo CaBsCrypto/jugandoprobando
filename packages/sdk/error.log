@@ -1,0 +1,2 @@
+src/index.ts(4,5): error TS2614: Module '"@stellar/freighter-api"' has no exported member 'getPublicKey'. Did you mean to use 'import getPublicKey from "@stellar/freighter-api"' instead?
+src/index.ts(20,9): error TS2322: Type '{ isConnected: boolean; } & { error?: any; }' is not assignable to type 'boolean'.
