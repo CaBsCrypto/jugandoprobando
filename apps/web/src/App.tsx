@@ -2,13 +2,45 @@ import { useState } from 'react';
 import { PetProtocolSDK } from '@pet-protocol/sdk';
 import './App.css';
 
-// Initialize SDK
-const sdk = new PetProtocolSDK("TESTNET");
+// Contract ID from deployment
+const CONTRACT_ID = "CDHXLXAH5OJLQIWIMOQOJLOF5S35D2NOLGPYNDZ225OIWWTPRJCUAZXK";
+const sdk = new PetProtocolSDK(CONTRACT_ID, "https://soroban-testnet.stellar.org", "TESTNET");
+
+interface Pet {
+  name: string;
+  level: number;
+  owner: string;
+}
 
 function App() {
   const [address, setAddress] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Pet State
+  const [pet, setPet] = useState<Pet | null>(null);
+  const [isLoadingPet, setIsLoadingPet] = useState(false);
+  const [petNameInput, setPetNameInput] = useState("");
+  const [isMinting, setIsMinting] = useState(false);
+
+  const fetchPet = async (addr: string) => {
+    setIsLoadingPet(true);
+    try {
+      const petData = await sdk.getPet(addr);
+      if (petData) {
+        // Struct { name: Symbol, level: u32, owner: Address }
+        // Depending on SDK/Soroban version, Symbol might need conversion or is string.
+        // Assuming scValToNative returns string for Symbol or we might need handling.
+        // If it returns bytes/buffer for symbol, we convert. 
+        // For MVP let's assume standard behavior.
+        setPet(petData);
+      }
+    } catch (e) {
+      console.log("No pet found or error", e);
+    } finally {
+      setIsLoadingPet(false);
+    }
+  };
 
   const handleConnect = async () => {
     setIsConnecting(true);
@@ -16,11 +48,31 @@ function App() {
     try {
       const addr = await sdk.connectWallet();
       setAddress(addr);
-    } catch (e: any) {
+      fetchPet(addr);
+    } catch (err) {
+      const e = err as Error;
       console.error(e);
       setError(e.message || "Failed to connect");
     } finally {
       setIsConnecting(false);
+    }
+  };
+
+  const handleMint = async () => {
+    if (!petNameInput) return;
+    setIsMinting(true);
+    setError(null);
+    try {
+      const hash = await sdk.mintPet(petNameInput);
+      console.log("Mint tx:", hash);
+      // Refresh pet
+      if (address) await fetchPet(address);
+    } catch (err) {
+      const e = err as Error;
+      console.error("Mint failed", e);
+      setError("Mint failed: " + (e.message || "Unknown error"));
+    } finally {
+      setIsMinting(false);
     }
   };
 
@@ -43,14 +95,48 @@ function App() {
               </button>
             </div>
           ) : (
-            <div className="dashboard-preview">
-              <div className="status-badge">Connected</div>
-              <code className="address-hash" title={address}>
-                {address.slice(0, 6)}...{address.slice(-6)}
-              </code>
-              <div className="pet-placeholder">
-                <p>No Pet Found</p>
-                <button className="secondary-btn">Mint Pet (Coming Soon)</button>
+            <div className="dashboard">
+              <div className="user-info">
+                <div className="status-badge">Connected</div>
+                <code className="address-hash" title={address}>
+                  {address.slice(0, 4)}...{address.slice(-4)}
+                </code>
+              </div>
+
+              <div className="pet-section">
+                {isLoadingPet ? (
+                  <div className="loading">Looking for your pet...</div>
+                ) : pet ? (
+                  <div className="pet-card">
+                    <div className="pet-visual">🥚</div>
+                    <h2>{pet.name.toString()}</h2>
+                    <div className="pet-stats">
+                      <div className="stat">
+                        <span className="label">Level</span>
+                        <span className="value">{pet.level.toString()}</span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mint-area">
+                    <p>You don't have a pet yet!</p>
+                    <input
+                      type="text"
+                      placeholder="Name your companion..."
+                      value={petNameInput}
+                      onChange={(e) => setPetNameInput(e.target.value)}
+                      className="input-field"
+                      disabled={isMinting}
+                    />
+                    <button
+                      className="primary-btn mint-btn"
+                      onClick={handleMint}
+                      disabled={isMinting || !petNameInput}
+                    >
+                      {isMinting ? 'Minting...' : 'Mint Pet'}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}

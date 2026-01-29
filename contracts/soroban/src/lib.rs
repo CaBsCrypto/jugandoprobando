@@ -1,14 +1,39 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
+#![no_std]
+use soroban_sdk::{contract, contractimpl, contracttype, Address, Env, String};
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Pet {
+    pub name: String,
+    pub level: u32,
+    pub owner: Address,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+#[contract]
+pub struct PetRegistry;
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
+#[contractimpl]
+impl PetRegistry {
+    pub fn mint(env: Env, to: Address, name: String) {
+        to.require_auth();
+
+        // Storage key: User Address -> Pet
+        if env.storage().persistent().has(&to) {
+            panic!("You already have a pet!");
+        }
+
+        let pet = Pet {
+            name,
+            level: 1,
+            owner: to.clone(),
+        };
+
+        env.storage().persistent().set(&to, &pet);
+    }
+
+    pub fn get_pet(env: Env, owner: Address) -> Option<Pet> {
+        env.storage().persistent().get(&owner)
     }
 }
+
+mod test;
